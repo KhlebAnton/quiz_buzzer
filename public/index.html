@@ -40,7 +40,7 @@ button{border:0;border-radius:11px;padding:12px 16px;font-weight:750;color:white
 <section id="home" class="panel">
  <div class="tabs"><button id="hostTab" class="active" onclick="showMode('host')">Я ведущий</button><button id="joinTab" class="secondary" onclick="showMode('join')">Я участник</button></div>
  <div id="hostMode"><h2>Создать игру</h2><p class="muted">Создайте комнату, покажите командам QR-код или код подключения. Все участники нажимают свои кнопки с телефонов.</p><button onclick="createRoom()">Создать новую игру</button></div>
- <div id="joinMode" class="hidden"><h2>Подключиться к игре</h2><label>Код игры</label><input id="joinCode" maxlength="6" placeholder="Например, A1B2C3" style="text-transform:uppercase"><label>Название команды</label><input id="teamName" maxlength="24" placeholder="Например, Пикло"><label>Цвет команды</label><div class="colorrow"><input id="teamColor" type="color" value="#3978e8"><span class="muted small">Цвет вашей кнопки</span></div><br><button onclick="joinRoom()">Подключиться</button></div>
+ <div id="joinMode" class="hidden"><h2>Подключиться к игре</h2><button id="returnSavedTeam" class="secondary hidden" style="width:100%;margin-bottom:14px" onclick="returnToSavedTeam()">Вернуться в прежнюю комнату</button><label>Код игры</label><input id="joinCode" maxlength="6" placeholder="Например, A1B2C3" style="text-transform:uppercase"><label>Название команды</label><input id="teamName" maxlength="24" placeholder="Например, Пикло"><label>Цвет команды</label><div class="colorrow"><input id="teamColor" type="color" value="#3978e8"><span class="muted small">Цвет вашей кнопки</span></div><br><button onclick="joinRoom()">Подключиться</button></div>
  <p id="homeError" class="small"></p>
 </section>
 
@@ -90,24 +90,28 @@ button{border:0;border-radius:11px;padding:12px 16px;font-weight:750;color:white
 </main>
 <script>
 const socket=io();
-let role=null, code=null, teamId=null, state=null, mode='host', hasBuzzed=false, lastSeenRound=null;
+let role=null, code=null, teamId=null, state=null, mode='host', hasBuzzed=false, lastSeenRound=null, suppressAutoReconnect=false;
 const $=id=>document.getElementById(id);
 function showMode(m){mode=m;$('hostMode').classList.toggle('hidden',m!=='host');$('joinMode').classList.toggle('hidden',m!=='join');$('hostTab').className=m==='host'?'active':'secondary';$('joinTab').className=m==='join'?'active':'secondary';}
 function error(msg){$('homeError').textContent=msg||''}
 function createRoom(){socket.emit('host:create',{},res=>{if(!res?.ok)return error('Не удалось создать игру');role='host';code=res.code;state=res.state;showHost();});}
 function joinRoom(){const c=$('joinCode').value.trim().toUpperCase(),name=$('teamName').value.trim(),color=$('teamColor').value;if(!c||!name)return error('Введите код игры и название команды');socket.emit('team:join',{code:c,name,color},res=>{if(!res?.ok)return error(res?.error||'Ошибка подключения');role='team';code=c;teamId=res.teamId;state=res.state;hasBuzzed=false;localStorage.setItem('quizBuzzerTeam',JSON.stringify({code,teamId}));showPlayer();});}
-function reconnectSavedTeam(){let saved;try{saved=JSON.parse(localStorage.getItem('quizBuzzerTeam')||'null')}catch(e){}if(!saved?.code||!saved?.teamId)return;socket.emit('team:reconnect',saved,res=>{if(!res?.ok){localStorage.removeItem('quizBuzzerTeam');return;}role='team';code=saved.code;teamId=saved.teamId;state=res.state;hasBuzzed=false;showPlayer();});}
+function getSavedTeam(){try{return JSON.parse(localStorage.getItem('quizBuzzerTeam')||'null')}catch(e){return null}}
+function updateReturnButton(){const saved=getSavedTeam();$('returnSavedTeam').classList.toggle('hidden',!saved?.code||!saved?.teamId);}
+function reconnectSavedTeam(){const saved=getSavedTeam();if(!saved?.code||!saved?.teamId)return;socket.emit('team:reconnect',saved,res=>{if(!res?.ok){error(res?.error||'Не удалось вернуться в комнату');updateReturnButton();return;}suppressAutoReconnect=false;role='team';code=saved.code;teamId=saved.teamId;state=res.state;hasBuzzed=false;showPlayer();});}
+function returnToSavedTeam(){if(!socket.connected)return error('Нет соединения с сервером. Попробуйте ещё раз.');suppressAutoReconnect=false;reconnectSavedTeam();}
 function showHost(){$('home').classList.add('hidden');$('host').classList.remove('hidden');$('roomCode').textContent=code;const url=location.origin+location.pathname+'?join='+code;$('qrcode').innerHTML='';if(window.QRCode)new QRCode($('qrcode'),{text:url,width:150,height:150});render();}
 function showPlayer(){$('home').classList.add('hidden');$('player').classList.remove('hidden');render();}
 function leaveRoom(){
  const finishExit=()=>{
-  localStorage.removeItem('quizBuzzerTeam');
+  suppressAutoReconnect=true;
   role=null;code=null;teamId=null;state=null;hasBuzzed=false;lastSeenRound=null;
   $('player').classList.add('hidden');$('host').classList.add('hidden');$('home').classList.remove('hidden');
   $('joinCode').value='';
   history.replaceState({},'',location.pathname);
   error('');
   showMode('join');
+  updateReturnButton();
  };
  if(!socket.connected){finishExit();return;}
  socket.emit('team:leave',{},()=>finishExit());
@@ -150,7 +154,7 @@ socket.on('connect',()=>{
  if(role==='team' && state){
   $('playerStatus').textContent='Соединение восстановлено. Синхронизируем игру…';
  }
- if(!role)reconnectSavedTeam();
+ if(!role&&!suppressAutoReconnect)reconnectSavedTeam();
 });
 socket.on('disconnect',()=>{
  if(role==='team'){
@@ -208,5 +212,5 @@ function render(){if(!state)return;
 function toggleHistory(id){const el=$('hist-'+id);const open=el.dataset.open==='1';el.dataset.open=open?'':'1';el.classList.toggle('hidden',open);renderHistoryToggle(id,open);}
 function renderHistoryToggle(id,open){const card=$('hist-'+id)?.parentElement;const btn=card?.querySelector('.history-toggle');if(btn)btn.textContent=btn.textContent.replace(/[▲▼]/,open?'▼':'▲');}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-const params=new URLSearchParams(location.search);if(params.get('join')){$('joinCode').value=params.get('join');showMode('join');}
+const params=new URLSearchParams(location.search);if(params.get('join')){$('joinCode').value=params.get('join');showMode('join');}updateReturnButton();
 </script></body></html>
