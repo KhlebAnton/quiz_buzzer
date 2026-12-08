@@ -88,6 +88,20 @@ io.on("connection", socket => {
     emitState(room);
   });
 
+  socket.on("team:leave", (_, cb) => {
+    const room = getRoom(socket);
+    if (room && socket.data.role === "team") {
+      const team = room.teams.find(t => t.id === socket.data.teamId);
+      if (team) team.connected = false;
+      socket.leave(room.code);
+      emitState(room);
+    }
+    socket.data.roomCode = null;
+    socket.data.role = null;
+    socket.data.teamId = null;
+    cb?.({ ok: true });
+  });
+
   socket.on("team:buzz", cb => {
     const room = getRoom(socket);
     if (!room || socket.data.role !== "team") return cb?.({ ok: false, error: "Сначала подключитесь к игре." });

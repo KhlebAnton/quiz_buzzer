@@ -84,6 +84,7 @@ button{border:0;border-radius:11px;padding:12px 16px;font-weight:750;color:white
   <div id="playerStatus" class="status">Ожидаем ведущего…</div>
   <button id="buzzButton" class="buzz" onclick="buzz()" disabled>ЖДЁМ СТАРТА</button>
   <p id="playerHint" class="muted small">Когда ведущий откроет вопрос, нажмите кнопку. После неверного ответа другой команде будет доступна своя кнопка.</p>
+  <button class="secondary" style="width:100%;margin-top:12px" onclick="leaveRoom()">Выйти из комнаты / подключиться к другой</button>
  </div>
 </section>
 </main>
@@ -98,6 +99,20 @@ function joinRoom(){const c=$('joinCode').value.trim().toUpperCase(),name=$('tea
 function reconnectSavedTeam(){let saved;try{saved=JSON.parse(localStorage.getItem('quizBuzzerTeam')||'null')}catch(e){}if(!saved?.code||!saved?.teamId)return;socket.emit('team:reconnect',saved,res=>{if(!res?.ok){localStorage.removeItem('quizBuzzerTeam');return;}role='team';code=saved.code;teamId=saved.teamId;state=res.state;hasBuzzed=false;showPlayer();});}
 function showHost(){$('home').classList.add('hidden');$('host').classList.remove('hidden');$('roomCode').textContent=code;const url=location.origin+location.pathname+'?join='+code;$('qrcode').innerHTML='';if(window.QRCode)new QRCode($('qrcode'),{text:url,width:150,height:150});render();}
 function showPlayer(){$('home').classList.add('hidden');$('player').classList.remove('hidden');render();}
+function leaveRoom(){
+ const finishExit=()=>{
+  localStorage.removeItem('quizBuzzerTeam');
+  role=null;code=null;teamId=null;state=null;hasBuzzed=false;lastSeenRound=null;
+  $('player').classList.add('hidden');$('host').classList.add('hidden');$('home').classList.remove('hidden');
+  $('joinCode').value='';
+  history.replaceState({},'',location.pathname);
+  error('');
+  showMode('join');
+ };
+ if(!socket.connected){finishExit();return;}
+ socket.emit('team:leave',{},()=>finishExit());
+ setTimeout(()=>{if(role==='team')finishExit();},1200);
+}
 function copyJoin(){navigator.clipboard?.writeText(location.origin+location.pathname+'?join='+code).then(()=>alert('Ссылка скопирована')).catch(()=>alert('Код игры: '+code));}
 function hostAction(event,data,successMessage){socket.emit(event,data||{},r=>{if(!r?.ok)alert(r?.error||'Не удалось выполнить действие');});}
 function startRound(){hostAction('host:start');}
