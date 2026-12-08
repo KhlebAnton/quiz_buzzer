@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Кто первый? — командный буззер</title>
+<script src="/socket.io/socket.io.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#151e33;--panel2:#0e172a;--muted:#9ba9c2;--line:#2a3956;--accent:#718cff;--green:#20a875;--red:#d45a69}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -10%,#1d315c 0,#0b1020 58%);color:#f5f7ff;font:16px/1.45 system-ui,Segoe UI,Arial;min-height:100vh}
+main{width:min(1120px,100%);margin:auto;padding:22px 16px 55px}.brand{text-align:center;margin:5px 0 22px}.brand h1{font-size:clamp(28px,5vw,42px);margin:0;letter-spacing:-1.4px}.brand p{color:var(--muted);margin:5px 0}
+.panel{background:#151e33ee;border:1px solid var(--line);border-radius:20px;padding:20px;margin:13px 0;box-shadow:0 14px 40px #0003}
+h2{font-size:20px;margin:0 0 14px}.muted{color:var(--muted)}.hidden{display:none!important}
+button,input{font:inherit}input{width:100%;padding:12px 14px;border-radius:11px;border:1px solid #3b4a6b;background:#0d1528;color:white;outline:none}input:focus{border-color:var(--accent)}
+button{border:0;border-radius:11px;padding:12px 16px;font-weight:750;color:white;background:#496cf0;cursor:pointer;transition:.15s}button:hover:not(:disabled){filter:brightness(1.12);transform:translateY(-1px)}button:disabled{opacity:.32;cursor:not-allowed;filter:grayscale(.7)}
+.secondary{background:#2b3a57}.green{background:#16875f}.red{background:#a83d51}.subtle{background:#202d46}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row>*{flex:1}
+.tabs{display:flex;gap:8px;margin-bottom:16px}.tabs button{flex:1}.tabs .active{background:#496cf0}
+.teamgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.teamtile{border:1px solid color-mix(in srgb,var(--team) 65%,#35415a);background:linear-gradient(145deg,color-mix(in srgb,var(--team) 20%,#172139),#111a2d);border-radius:16px;padding:14px;min-width:0}
+.teamhead{display:flex;justify-content:space-between;gap:8px;align-items:center}.teamname{font-weight:800;overflow-wrap:anywhere}.score{font-size:30px;font-weight:900;letter-spacing:-1px;margin:7px 0}.teammeta{font-size:12px;color:var(--muted)}
+.teamactions{display:flex;gap:6px;margin-top:10px}.teamactions button{flex:1;padding:8px 10px}.history-toggle{width:100%;margin-top:8px;padding:8px;background:#202d46;font-size:13px}
+.team-history{margin-top:9px;padding-top:8px;border-top:1px solid #ffffff18;font-size:12px;color:#c0cbe0}.history-line{display:flex;justify-content:space-between;gap:8px;padding:4px 0}.plus{color:#55d5a5}.minus{color:#ff8792}
+.roundbar{display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap}.roundlabel{font-size:12px;letter-spacing:1.6px;color:#aab8d2;font-weight:800}.roundnum{font-size:clamp(36px,7vw,58px);font-weight:950;line-height:1;letter-spacing:-2px}.phase{padding:7px 11px;border-radius:99px;background:#293957;color:#dce5ff;font-size:12px;font-weight:800}
+.status{text-align:center;padding:17px;border-radius:14px;background:#0d1528;border:1px solid #263653;margin:15px 0;font-size:17px;font-weight:750}
+.winner{font-size:clamp(22px,4vw,30px);color:#ffd76a;text-align:center;font-weight:900;margin:12px 0}
+.answer-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.answer-actions button{min-height:54px;font-size:16px}
+.points-control{display:flex;gap:8px;align-items:center;margin-top:10px}.points-control input{max-width:100px;text-align:center;font-weight:800}
+#qrcode{background:white;padding:10px;border-radius:12px;width:max-content;margin:10px auto}#qrcode img{display:block}
+.small{font-size:13px}label{display:block;margin:10px 0 6px;color:var(--muted)}.colorrow{display:flex;gap:8px;align-items:center}.colorrow input{width:54px;height:46px;padding:4px}
+.global-history{max-height:300px;overflow:auto}.global-event{padding:9px 0;border-bottom:1px solid #ffffff12;display:flex;justify-content:space-between;gap:12px;font-size:13px}.global-event:last-child{border:0}
+.buzz{width:100%;min-height:220px;border-radius:24px;font-size:clamp(28px,7vw,46px);background:var(--team,#4268e8);box-shadow:inset 0 -7px #0002,0 12px 30px #0004}
+.player-score{font-size:15px;color:var(--muted);margin-top:4px}.player-round{font-size:13px;color:#b9c7e2;letter-spacing:1px;font-weight:800}
+#homeError{color:#ff9ba5;min-height:20px}
+@media(max-width:600px){main{padding:12px 10px 35px}.panel{padding:15px}.row{flex-direction:column;align-items:stretch}.roundbar{align-items:flex-start}.answer-actions{grid-template-columns:1fr}.buzz{min-height:180px}.teamgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body><main>
+<header class="brand"><h1>КТО ПЕРВЫЙ?</h1><p>Командная викторина · онлайн-буззер</p></header>
+
+<section id="home" class="panel">
+ <div class="tabs"><button id="hostTab" class="active" onclick="showMode('host')">Я ведущий</button><button id="joinTab" class="secondary" onclick="showMode('join')">Я участник</button></div>
+ <div id="hostMode"><h2>Создать игру</h2><p class="muted">Создайте комнату, покажите командам QR-код или код подключения. Все участники нажимают свои кнопки с телефонов.</p><button onclick="createRoom()">Создать новую игру</button></div>
+ <div id="joinMode" class="hidden"><h2>Подключиться к игре</h2><label>Код игры</label><input id="joinCode" maxlength="6" placeholder="Например, A1B2C3" style="text-transform:uppercase"><label>Название команды</label><input id="teamName" maxlength="24" placeholder="Например, Пикло"><label>Цвет команды</label><div class="colorrow"><input id="teamColor" type="color" value="#3978e8"><span class="muted small">Цвет вашей кнопки</span></div><br><button onclick="joinRoom()">Подключиться</button></div>
+ <p id="homeError" class="small"></p>
+</section>
+
+<section id="host" class="hidden">
+ <div class="panel">
+  <div class="roundbar"><div><div class="roundlabel">КОД ПОДКЛЮЧЕНИЯ</div><div id="roomCode" style="font-size:32px;font-weight:950;letter-spacing:4px"></div></div><button class="secondary" onclick="copyJoin()">Копировать ссылку</button></div>
+  <div id="qrcode"></div><p class="muted small" style="text-align:center">Команды сканируют QR-код или открывают ссылку и вводят название.</p>
+ </div>
+ <div class="panel">
+  <div class="roundbar">
+   <div><div class="roundlabel">ТЕКУЩИЙ РАУНД / ВОПРОС</div><div class="roundnum" id="roundNumber">01</div></div>
+   <span id="phaseBadge" class="phase">ОЖИДАНИЕ</span>
+  </div>
+  <div id="hostStatus" class="status">Ожидаем подключения команд</div>
+  <div id="winnerText" class="winner"></div>
+  <div id="attemptInfo" class="muted small" style="text-align:center"></div>
+  <div id="hostAnswerControls" class="hidden">
+   <div class="points-control"><span class="muted">Баллы за правильный ответ / штраф за ошибку:</span><input id="awardPoints" type="number" min="1" max="100000" value="10"></div>
+   <div class="answer-actions">
+    <button class="green" onclick="markCorrect()">✓ Верно — начислить баллы</button>
+    <button class="red" onclick="markWrong()">✕ Неверно — дать шанс другим</button>
+   </div>
+  </div>
+  <div class="row" style="margin-top:15px">
+   <button id="startButton" onclick="startRound()">Открыть кнопки</button>
+   <button class="secondary" onclick="nextRound()">Следующий раунд →</button>
+  </div>
+  <p class="muted small" style="margin-bottom:0">Если ответ неверный, нажмите «Неверно»: кнопка этой команды останется заблокированной, остальные смогут нажать. Если ответ верный — начислите баллы и переходите дальше.</p>
+ </div>
+ <div class="panel">
+  <div class="roundbar"><h2 style="margin:0">Табло команд</h2><span id="teamCount" class="muted small"></span></div>
+  <div id="hostTeams" class="teamgrid" style="margin-top:14px"></div>
+ </div>
+ <div class="panel"><h2>Общая история игры</h2><div id="history" class="global-history muted">Пока событий нет</div><br><button class="secondary" onclick="resetScores()">Обнулить баллы всех команд</button></div>
+</section>
+
+<section id="player" class="hidden">
+ <div class="panel" style="text-align:center">
+  <div class="player-round" id="playerRound">РАУНД 01</div><div class="muted small" style="margin-top:14px">ТВОЯ КОМАНДА</div><h2 id="playerTeam" style="font-size:28px;margin:4px 0"></h2>
+  <div class="player-score" id="playerScore">0 баллов</div>
+  <div id="playerStatus" class="status">Ожидаем ведущего…</div>
+  <button id="buzzButton" class="buzz" onclick="buzz()" disabled>ЖДЁМ СТАРТА</button>
+  <p id="playerHint" class="muted small">Когда ведущий откроет вопрос, нажмите кнопку. После неверного ответа другой команде будет доступна своя кнопка.</p>
+ </div>
+</section>
+</main>
+<script>
+const socket=io();
+let role=null, code=null, teamId=null, state=null, mode='host', hasBuzzed=false, lastSeenRound=null;
+const $=id=>document.getElementById(id);
+function showMode(m){mode=m;$('hostMode').classList.toggle('hidden',m!=='host');$('joinMode').classList.toggle('hidden',m!=='join');$('hostTab').className=m==='host'?'active':'secondary';$('joinTab').className=m==='join'?'active':'secondary';}
+function error(msg){$('homeError').textContent=msg||''}
+function createRoom(){socket.emit('host:create',{},res=>{if(!res?.ok)return error('Не удалось создать игру');role='host';code=res.code;state=res.state;showHost();});}
+function joinRoom(){const c=$('joinCode').value.trim().toUpperCase(),name=$('teamName').value.trim(),color=$('teamColor').value;if(!c||!name)return error('Введите код игры и название команды');socket.emit('team:join',{code:c,name,color},res=>{if(!res?.ok)return error(res?.error||'Ошибка подключения');role='team';code=c;teamId=res.teamId;state=res.state;hasBuzzed=false;localStorage.setItem('quizBuzzerTeam',JSON.stringify({code,teamId}));showPlayer();});}
+function reconnectSavedTeam(){let saved;try{saved=JSON.parse(localStorage.getItem('quizBuzzerTeam')||'null')}catch(e){}if(!saved?.code||!saved?.teamId)return;socket.emit('team:reconnect',saved,res=>{if(!res?.ok){localStorage.removeItem('quizBuzzerTeam');return;}role='team';code=saved.code;teamId=saved.teamId;state=res.state;hasBuzzed=false;showPlayer();});}
+function showHost(){$('home').classList.add('hidden');$('host').classList.remove('hidden');$('roomCode').textContent=code;const url=location.origin+location.pathname+'?join='+code;$('qrcode').innerHTML='';if(window.QRCode)new QRCode($('qrcode'),{text:url,width:150,height:150});render();}
+function showPlayer(){$('home').classList.add('hidden');$('player').classList.remove('hidden');render();}
+function copyJoin(){navigator.clipboard?.writeText(location.origin+location.pathname+'?join='+code).then(()=>alert('Ссылка скопирована')).catch(()=>alert('Код игры: '+code));}
+function hostAction(event,data,successMessage){socket.emit(event,data||{},r=>{if(!r?.ok)alert(r?.error||'Не удалось выполнить действие');});}
+function startRound(){hostAction('host:start');}
+function markCorrect(){hostAction('host:correct',{points:$('awardPoints').value});}
+function markWrong(){hostAction('host:wrong',{points:$('awardPoints').value});}
+function nextRound(){hostAction('host:next');}
+function adjustScore(id,direction){const input=$('manualPoints-'+id);const amount=Math.trunc(Number(input?.value)||0);if(amount<1||amount>100000){alert('Введите число от 1 до 100000');return;}hostAction('host:adjust-score',{teamId:id,delta:direction*amount});}
+function resetScores(){if(confirm('Обнулить баллы всех команд? История изменений сохранится.'))hostAction('host:reset-scores');}
+function buzz(){
+ if(hasBuzzed)return;
+ if(!socket.connected){
+  $('playerStatus').textContent='Нет соединения с сервером. Переподключаемся…';
+  return;
+ }
+ hasBuzzed=true;
+ $('buzzButton').disabled=true;
+ $('buzzButton').textContent='ОТПРАВЛЯЕМ…';
+ socket.timeout(7000).emit('team:buzz', (err, r) => {
+  if(err){
+   // The server did not acknowledge the press. Allow a retry instead of leaving
+   // the button permanently stuck in the "sending" state.
+   hasBuzzed=false;
+   $('playerStatus').textContent='Сервер не ответил. Проверьте соединение и нажмите ещё раз.';
+   render();
+   return;
+  }
+  if(!r?.ok){
+   hasBuzzed=false;
+   $('playerStatus').textContent=r?.error||'Нажатие не принято';
+   render();
+  }
+ });
+}
+socket.on('connect',()=>{
+ if(role==='team' && state){
+  $('playerStatus').textContent='Соединение восстановлено. Синхронизируем игру…';
+ }
+ if(!role)reconnectSavedTeam();
+});
+socket.on('disconnect',()=>{
+ if(role==='team'){
+  $('playerStatus').textContent='Соединение потеряно. Переподключаемся…';
+  $('buzzButton').disabled=true;
+ }
+});
+socket.on('connect_error',()=>{
+ if(role==='team') $('playerStatus').textContent='Не удаётся подключиться к серверу. Проверьте интернет.';
+});
+socket.on('state',s=>{if(role==='team' && lastSeenRound!==null && s.round!==lastSeenRound)hasBuzzed=false;lastSeenRound=s.round;state=s;render();});
+function render(){if(!state)return;
+ if(role==='host'){
+  $('teamCount').textContent=state.teams.length+' команд';
+  $('roundNumber').textContent=String(state.round).padStart(2,'0');
+  const current=state.winner;
+  const phase=state.status==='live'?(current?'ОТВЕЧАЕТ КОМАНДА':'КНОПКИ ОТКРЫТЫ'):state.status==='locked'?'ВОПРОС ЗАВЕРШЁН':'ГОТОВ К СТАРТУ';
+  $('phaseBadge').textContent=phase;
+  $('hostStatus').textContent=state.status==='waiting'?'Раунд готов. Нажмите «Открыть кнопки», когда зададите вопрос.':state.status==='locked'?'Ответ принят или все команды уже попробовали. Можно переходить дальше.':current?'Команда отвечает. Оцените ответ ниже.':'Кто первый нажмёт? Кнопки команд активны.';
+  $('winnerText').textContent=current?'🎤 Сейчас отвечает: «'+current.name+'»':'';
+  const remaining=state.teams.length-state.attemptedTeamIds.length;
+  $('attemptInfo').textContent=state.status==='live'?`Уже пробовали: ${state.attemptedTeamIds.length} из ${state.teams.length} · осталось попыток: ${remaining}`:'';
+  $('hostAnswerControls').classList.toggle('hidden',!current);
+  $('startButton').disabled=state.status!=='waiting'||!state.teams.length;
+  $('startButton').textContent=state.status==='waiting'?'Открыть кнопки':'Кнопки закрыты';
+  $('hostTeams').innerHTML=state.teams.map(t=>{
+   const tried=state.attemptedTeamIds.includes(t.id);
+   const expanded=!!document.getElementById('hist-'+t.id)?.dataset.open;
+   const logs=(t.scoreHistory||[]).slice().reverse();
+   return `<div class="teamtile" style="--team:${t.color}">
+    <div class="teamhead"><span class="teamname">${esc(t.name)}</span><span class="teammeta">${t.connected?'● онлайн':'○ офлайн'}</span></div>
+    <div class="score">${t.score} <span style="font-size:13px;color:#aab8d2">баллов</span></div>
+    <div class="teammeta">${tried?'Уже нажимала в этом раунде':'Ещё не отвечала'}</div>
+    <div class="teamactions"><input id="manualPoints-${t.id}" type="number" min="1" max="100000" value="10" aria-label="Количество баллов для корректировки"><button class="green" onclick="adjustScore('${t.id}',1)">Начислить</button><button class="secondary" onclick="adjustScore('${t.id}',-1)">Снять</button></div>
+    <button class="history-toggle" onclick="toggleHistory('${t.id}')">История баллов · ${logs.length} ${expanded?'▲':'▼'}</button>
+    <div id="hist-${t.id}" class="team-history ${expanded?'':'hidden'}" data-open="${expanded?'1':''}">${logs.length?logs.map(h=>`<div class="history-line"><span>Раунд ${h.round} · ${esc(h.label)}</span><b class="${h.points>=0?'plus':'minus'}">${h.points>0?'+':''}${h.points}</b></div>`).join(''):'Начислений пока нет'}</div>
+   </div>`;
+  }).join('');
+  $('history').innerHTML=state.history.length?state.history.slice().reverse().map(h=>`<div class="global-event"><span><b>${esc(h.name)}</b> · Раунд ${h.round} · ${esc(h.label)}</span><b class="${(h.points||0)>=0?'plus':'minus'}">${h.points?((h.points>0?'+':'')+h.points):''}</b></div>`).join(''):'Пока событий нет';
+ }
+ if(role==='team'){
+  const me=state.teams.find(t=>t.id===teamId);if(me){$('playerTeam').textContent=me.name;$('buzzButton').style.setProperty('--team',me.color);$('playerScore').textContent=me.score+' баллов';}
+  $('playerRound').textContent='РАУНД '+String(state.round).padStart(2,'0');
+  const tried=state.attemptedTeamIds.includes(teamId);
+  const current=state.winner;
+  const available=state.status==='live'&&!current&&!tried;
+  $('buzzButton').disabled=!available;
+  if(current){$('playerStatus').textContent=current.teamId===teamId?'Вы отвечаете! Слушайте ведущего.':'Отвечает команда «'+current.name+'»';$('buzzButton').textContent=current.teamId===teamId?'ВАШ ОТВЕТ':'ЖДЁМ ОТВЕТ';}
+  else if(state.status==='live'&&tried){$('playerStatus').textContent='Вы уже нажали. Ждём, верен ли ответ.';$('buzzButton').textContent='УЖЕ НАЖАЛИ';}
+  else if(available){$('playerStatus').textContent='Вопрос открыт! Кто быстрее?';$('buzzButton').textContent='НАЖАТЬ!';}
+  else if(state.status==='locked'){$('playerStatus').textContent='Раунд завершён. Ждём следующий вопрос.';$('buzzButton').textContent='РАУНД ЗАВЕРШЁН';}
+  else{$('playerStatus').textContent='Ожидаем, когда ведущий откроет кнопки…';$('buzzButton').textContent='ЖДЁМ СТАРТА';}
+ }
+}
+function toggleHistory(id){const el=$('hist-'+id);const open=el.dataset.open==='1';el.dataset.open=open?'':'1';el.classList.toggle('hidden',open);renderHistoryToggle(id,open);}
+function renderHistoryToggle(id,open){const card=$('hist-'+id)?.parentElement;const btn=card?.querySelector('.history-toggle');if(btn)btn.textContent=btn.textContent.replace(/[▲▼]/,open?'▼':'▲');}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+const params=new URLSearchParams(location.search);if(params.get('join')){$('joinCode').value=params.get('join');showMode('join');}
+</script></body></html>
